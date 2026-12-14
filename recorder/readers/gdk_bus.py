@@ -25,7 +25,7 @@ Force/torque:
   tactile array, not a wrist wrench, and is deliberately not subscribed.
 
 agibot_gdk, genie_msgs_pb and sensor_msgs_pb are imported lazily; they exist only
-on the robot (after `source /home/agi/app/env.sh`). Use recorder.readers.mock off-robot.
+on the robot (after `source ~/.cache/agibot/app/env.sh`). Use recorder.readers.mock off-robot.
 """
 
 from __future__ import annotations

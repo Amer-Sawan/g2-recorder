@@ -24,7 +24,7 @@ cam_reader ──head_color,           ─┼──► writer ──status──
 ## Run
 
 ```bash
-source /home/agi/app/env.sh        # on the robot: exposes agibot_gdk
+source ~/.cache/agibot/app/env.sh        # on the robot: exposes agibot_gdk
 dataflows/run.sh                   # start
 dataflows/stop.sh                  # stop
 

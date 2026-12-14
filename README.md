@@ -28,11 +28,14 @@ drop frames elsewhere.
 # as user agi; any folder with ~free space works, /data is recommended
 cd /data/workspace && git clone <this repo> g2-recorder && cd g2-recorder
 curl -LsSf https://astral.sh/uv/install.sh | sh     # if uv is missing
-source /home/agi/app/env.sh                         # vendor SDK (agibot_gdk)
+source ~/.cache/agibot/app/env.sh                   # vendor SDK (agibot_gdk); older GDK: /home/agi/app/env.sh
+uv venv --python 3.10                               # must match the GDK's Python, see below
 uv sync
 ```
 
-Python 3.12 is required (the vendor SDK is a 3.12 extension).
+The venv Python must match the GDK's Python module: GDK 4.1.5 ships
+`agibot_gdk.cpython-310-*.so`, so 3.10. Check with
+`ls $(dirname $(python3 -c 'import agibot_gdk;print(agibot_gdk.__file__)'))` after sourcing env.sh.
 
 ## Recording a campaign
 
@@ -40,7 +43,7 @@ Python 3.12 is required (the vendor SDK is a 3.12 extension).
 
 ```bash
 cd /data/workspace/g2-recorder
-source /home/agi/app/env.sh
+source ~/.cache/agibot/app/env.sh
 dataflows/run.sh                 # control API on :8077
 ```
 
@@ -122,7 +125,7 @@ All settings are environment variables (`G2_REC__*`), set before `dataflows/run.
 
 | Symptom | Fix |
 |---|---|
-| `agibot_gdk` import error | `source /home/agi/app/env.sh` in that terminal |
+| `agibot_gdk` import error | `source ~/.cache/agibot/app/env.sh` in that terminal |
 | `:8077` already in use | `dataflows/stop.sh`, then `fuser -k 8077/tcp` |
 | Saving takes long, dropped frames | The vendor image limits user processes to 3 CPU cores. With sudo: `sudo systemctl set-property --runtime user.slice AllowedCPUs=5-7,9-13` |
 | Node logs | `uv run dora logs g2-recorder writer` (also `bus_reader`, `cam_reader`, `control`) |

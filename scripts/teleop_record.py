@@ -4,7 +4,7 @@
 Drives a *running* recorder dataflow over its HTTP control API. Start the
 dataflow first:
 
-    dataflows/run.sh                 # on the robot (source /home/agi/app/env.sh first)
+    dataflows/run.sh                 # on the robot (source ~/.cache/agibot/app/env.sh first)
     G2_REC__MOCK=1 dataflows/run.sh   # hardware-free dev
 
 then run this and drive recording from the keyboard while you teleop the G2:
