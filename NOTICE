@@ -1,0 +1,13 @@
+g2-recorder
+Copyright 2026 EXXETA AG
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes software developed by The HuggingFace Inc. team
+(LeRobot, https://github.com/huggingface/lerobot), Copyright 2024 The
+HuggingFace Inc. team, licensed under the Apache License, Version 2.0.
+The vendored and modified files are in recorder/dataset/lerobot/
+(see VENDORED_FROM there; modifications are marked "g2-recorder").
+
+The AgiBot GDK (agibot_gdk, genie_msgs) is NOT part of this repository. It is
+proprietary vendor software installed on the robot and used under AgiBot's terms.

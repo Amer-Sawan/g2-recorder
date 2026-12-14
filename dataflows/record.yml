@@ -1,0 +1,70 @@
+# g2-recorder dora dataflow
+#
+# One OS process per node — a blocking GDK call in any node cannot
+# stall the others, and the single-process init-order quirk is moot.
+#
+# Launch via dataflows/run.sh after `uv sync`. Each node runs through `uv run`, so
+# the project venv is active per node (no PYTHONPATH). On the robot,
+# `source /home/agi/app/env.sh` first so agibot_gdk is importable; set
+# G2_REC__MOCK=1 to run hardware-free on a dev machine.
+#
+# NOTE: camera outputs/inputs below are the default 3-camera COLOUR set
+# (head_color, hand_left_color, hand_right_color). If you change
+# G2_REC__CAMERA_KEYS, update the cam_reader outputs and writer inputs to
+# match — a key that is not declared here is never delivered, so it is silently
+# missing from the recording.
+#
+# DEPTH RECORDING IS OFF: no depth key is registered. kHeadDepth does
+# publish (1280x800, 30 fps) and the wrist depth cameras do not publish at all,
+# but a stale depth frame discarded the whole observation — see the reader code
+# before re-enabling any of it.
+#
+# Depth is read as a raw 16-bit buffer and stored losslessly (uint16 millimetres,
+# 0 = no return) as png/gray16be. ⚠️ Depth joins the camera set, so a depth dataset
+# is NOT compatible with a colour-only one. Drop it from G2_REC__CAMERA_KEYS for
+# a colour-only recording.
+
+nodes:
+  - id: bus_reader
+    path: uv
+    args: run --no-sync python -u -m nodes.bus_reader
+    inputs:
+      tick: dora/timer/millis/10        # 100 Hz — bus rate
+    outputs:
+      - state
+      - action
+      - wrench     # /wbc/motion_control_status -> force/torque per arm
+
+  - id: cam_reader
+    path: uv
+    args: run --no-sync python -u -m nodes.cam_reader
+    inputs:
+      tick: dora/timer/millis/33        # ~30 Hz — camera rate
+    outputs:
+      - head_color
+      - hand_left_color
+      - hand_right_color
+
+  - id: control
+    path: uv
+    args: run --no-sync python -u -m nodes.control
+    inputs:
+      tick: dora/timer/millis/100       # 10 Hz — drain the control transport (HTTP API queue; FIFO fallback)
+      status: writer/status
+    outputs:
+      - control
+
+  - id: writer
+    path: uv
+    args: run --no-sync python -u -m nodes.writer
+    inputs:
+      tick: dora/timer/millis/33        # 30 Hz — fixed-rate sampling
+      state: bus_reader/state
+      action: bus_reader/action
+      wrench: bus_reader/wrench
+      head_color: cam_reader/head_color
+      hand_left_color: cam_reader/hand_left_color
+      hand_right_color: cam_reader/hand_right_color
+      control: control/control
+    outputs:
+      - status

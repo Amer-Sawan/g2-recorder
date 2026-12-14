@@ -1,0 +1,62 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.eggs/
+build/
+dist/
+
+# uv
+.uv/
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.pyright/
+
+# Recorded datasets / captures (never commit)
+data/
+TEST_LOGS_*/
+G2_LOGS/
+TEST_DATASETS/
+saved_images/
+*.mcap
+*.pbdat
+
+# drawio temp/lock files
+*.dtmp
+.~*
+**/.$*
+
+# Env / secrets
+.env
+.env.*
+*.pem
+
+# Local working notes: project state, history, lessons learned.
+# Never committed — local only.
+local_docs/
+
+# OS
+.DS_Store
+
+# dora runtime artifacts
+out/
+**/out/
+
+# vendor glog spam (agibot_gdk writes into the CWD on the robot)
+python3.12.INFO
+**/python3.12.INFO
+python3.12.log.INFO.*
+**/python3.12.log.INFO.*
+
+# Claude Code local settings
+.claude/settings.local.json
+.coverage
+
+# CI JUnit artifact — the test job's exact command writes this into the repo root,
+# so running that command locally would otherwise
+# leave an untracked file behind.
+report.xml

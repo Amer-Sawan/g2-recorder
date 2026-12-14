@@ -1,0 +1,71 @@
+# g2-recorder dora dataflow WITH the Rerun viz tap.
+#
+# Same as record.yml plus a `viz` node that mirrors the bus into Rerun for live
+# introspection. Opt-in: needs the viz extra (`uv sync --extra viz`). Launch with
+#   G2_REC__DATAFLOW_FILE=dataflows/record_viz.yml dataflows/run.sh
+# or `dora start dataflows/record_viz.yml`. Set G2_REC__RERUN_ADDR to connect to a
+# remote viewer instead of spawning a local one.
+#
+# NOTE: camera outputs/inputs below are the default 3-camera COLOUR set
+# (head_color, hand_left_color, hand_right_color). If you change
+# G2_REC__CAMERA_KEYS, update cam_reader/writer/viz to match — a key that is
+# not declared here is never delivered, so it is silently missing from the
+# recording (and from the viz).
+#
+# DEPTH RECORDING IS OFF: no depth key is registered. See
+# the reader code before re-enabling any of it.
+
+nodes:
+  - id: bus_reader
+    path: uv
+    args: run --no-sync python -u -m nodes.bus_reader
+    inputs:
+      tick: dora/timer/millis/10        # 100 Hz — bus rate
+    outputs:
+      - state
+      - action
+      - wrench     # /wbc/motion_control_status -> force/torque per arm
+
+  - id: cam_reader
+    path: uv
+    args: run --no-sync python -u -m nodes.cam_reader
+    inputs:
+      tick: dora/timer/millis/33        # ~30 Hz — camera rate
+    outputs:
+      - head_color
+      - hand_left_color
+      - hand_right_color
+
+  - id: control
+    path: uv
+    args: run --no-sync python -u -m nodes.control
+    inputs:
+      tick: dora/timer/millis/100       # 10 Hz — drain inbound commands
+      status: writer/status
+    outputs:
+      - control
+
+  - id: writer
+    path: uv
+    args: run --no-sync python -u -m nodes.writer
+    inputs:
+      tick: dora/timer/millis/33        # 30 Hz — fixed-rate sampling
+      state: bus_reader/state
+      action: bus_reader/action
+      wrench: bus_reader/wrench
+      head_color: cam_reader/head_color
+      hand_left_color: cam_reader/hand_left_color
+      hand_right_color: cam_reader/hand_right_color
+      control: control/control
+    outputs:
+      - status
+
+  - id: viz
+    path: uv
+    args: run --no-sync python -u -m nodes.viz
+    inputs:
+      state: bus_reader/state
+      action: bus_reader/action
+      head_color: cam_reader/head_color
+      hand_left_color: cam_reader/hand_left_color
+      hand_right_color: cam_reader/hand_right_color

@@ -1,0 +1,15 @@
+Source: https://github.com/huggingface/lerobot
+Commit: 18d9cb5a
+Path:   src/lerobot/datasets/
+Date:   2025-05-01 (vendored for g2-recorder)
+
+Modifications:
+- Stripped torch, torchvision, transformers dependencies
+- Removed read path (Dataset.__getitem__, download, push_to_hub, streaming encoder)
+- Removed delta_timestamps, hub functions, backward compatibility checks
+- Rewrote internal imports from lerobot.datasets.X → recorder.dataset.lerobot.X
+- Replaced torch.Tensor isinstance checks with numpy-only code paths
+- JPEG passthrough (g2-recorder): add_frame accepts raw bytes for image/video features and
+  writes them verbatim as .jpg (no JPEG->RGB->PNG transcode); encode_video_frames
+  globs .png|.jpg; validate accepts bytes. Eliminates the in-loop decode + PNG
+  round-trip so the camera JPEGs go straight to the MP4 encoder.
