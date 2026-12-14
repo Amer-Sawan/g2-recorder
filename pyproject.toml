@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "dora-rs recorder: AgiBot G2 robot bus -> LeRobot dataset (v2.1 / v3.0)"
 readme = "README.md"
 # The venv Python must match the robot's agibot_gdk extension
-# (agibot_gdk.cpython-3XX-*.so): 3.10 on GDK 4.1.5, 3.12 on some 3.3.8 robots.
+# (agibot_gdk.cpython-3XX-*.so): use the robot's system Python (`uv venv --python /usr/bin/python3`).
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
 dependencies = [
@@ -32,7 +32,7 @@ dependencies = [
     "protobuf==5.28.3",
 ]
 
-# On the robot, agibot_gdk + genie_msgs_pb come from `source ~/.cache/agibot/app/env.sh`
+# On the robot, agibot_gdk + genie_msgs_pb come from `source /home/agi/app/env.sh`
 # (NOT pip-installable). Readers import them lazily so the package imports without
 # hardware present (G2_REC__MOCK=1 uses synthetic readers). protobuf (above) is the
 # pip-side runtime those generated message modules need.

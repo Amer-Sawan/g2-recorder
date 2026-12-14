@@ -5,7 +5,7 @@
 #
 # Launch via dataflows/run.sh after `uv sync`. Each node runs through `uv run`, so
 # the project venv is active per node (no PYTHONPATH). On the robot,
-# `source ~/.cache/agibot/app/env.sh` first so agibot_gdk is importable; set
+# `source /home/agi/app/env.sh` first so agibot_gdk is importable; set
 # G2_REC__MOCK=1 to run hardware-free on a dev machine.
 #
 # NOTE: camera outputs/inputs below are the default 3-camera COLOUR set

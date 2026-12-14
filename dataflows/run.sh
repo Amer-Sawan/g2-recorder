@@ -2,7 +2,7 @@
 # Launch the g2-recorder dora dataflow.
 #
 # Setup once:     uv sync                       # deps + the recorder/nodes package
-#   On the robot: source ~/.cache/agibot/app/env.sh   # exposes agibot_gdk; then `uv sync`
+#   On the robot: source /home/agi/app/env.sh   # exposes agibot_gdk; then `uv sync`
 #
 # Run:            dataflows/run.sh
 #   Hardware-free dev:    G2_REC__MOCK=1 dataflows/run.sh

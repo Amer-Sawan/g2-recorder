@@ -13,7 +13,7 @@ with the full 24-DOF /retarget/target_state (verified 2026-07-06). The
 omnipicker (0 msgs under teleop) — kept here as the historical check.
 
 Usage (on a machine on the robot's network):
-    source ~/.cache/agibot/app/env.sh
+    source /home/agi/app/env.sh
     python3 probe_bus.py            # runs 60s
     python3 probe_bus.py 120        # custom duration (seconds)
 
