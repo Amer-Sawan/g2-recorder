@@ -43,6 +43,11 @@ Keys:
 
 The keys, colours and messages here are defined once in recorder/ux.py.
 
+--return-to-start: after every save ([space]) or discard ([d]) the console moves BOTH
+ARMS slowly back to the captured start pose ([c]), after a 3 s countdown that any key
+cancels. Teleop must be hands-off during the move. Head, waist and grippers are not
+moved. Needs `source /home/agi/app/env.sh` in this terminal (it talks to the GDK).
+
 The operator name is asked for once at startup (or pass --operator) and
 is stamped into every saved episode's metadata, so the campaign stays attributable
 when operators change shifts.
@@ -342,12 +347,53 @@ def _save_or_discard_prompt(rec: Recorder, kbd: RawKeyboard, then: str) -> bool:
     return False
 
 
+def _return_to_start(rec: Recorder, kbd: RawKeyboard, homer, delay_s: float) -> None:
+    """Countdown (any key cancels), then move both arms to the captured start pose."""
+    from recorder.homing import arm_targets
+
+    pose = rec.status().get("training_pose")
+    if not pose:
+        _banner(f"{RED}! no start pose captured — press [c] in the start pose first")
+        return
+    try:
+        targets = arm_targets(pose)
+    except ValueError as error:
+        _banner(f"{RED}! cannot return to start: {error}")
+        return
+    kbd.drain()
+    deadline = time.monotonic() + delay_s
+    while (left := deadline - time.monotonic()) > 0:
+        print(
+            f"\r\033[K{ORANGE}↩ returning arms to start pose '{pose.get('id')}' in "
+            f"{left:3.1f} s — TELEOP HANDS OFF.  Any key cancels.{RESET}",
+            end="",
+            flush=True,
+        )
+        if kbd.read_key(timeout=min(0.1, left)) is not None:
+            kbd.drain()
+            _banner(f"{DIM}return to start cancelled — move the robot back with teleop")
+            return
+    _banner(f"{ORANGE}↩ moving arms to the start pose at {homer.velocity:.2f} rad/s …")
+    try:
+        homer.move_arms(targets)
+    except Exception as error:  # report any GDK failure, keep the console alive
+        _banner(f"{RED}! return to start failed: {error}")
+        return
+    finally:
+        kbd.drain()
+    err = rec.status().get("pose_error_rad")
+    err_txt = f" (max joint error {err:.3f} rad)" if isinstance(err, (int, float)) else ""
+    _banner(f"{GREEN}✔ back at the start pose{err_txt} — reset the object, then [s]")
+
+
 def run(
     rec: Recorder,
     task_id: str,
     task: str,
     dataset_id: str | None,
     operator: str = "",
+    homer=None,
+    return_delay_s: float = 3.0,
 ) -> int:
     if not rec.healthz():
         print(f"recorder control API not reachable on {rec.base_url}", file=sys.stderr)
@@ -439,6 +485,8 @@ def run(
                         _banner(f"{ORANGE}{key_for('stop_save').on_success}")
                         try:
                             rec.stop()  # returns the saving=true ack immediately
+                            if homer is not None:
+                                _return_to_start(rec, kbd, homer, return_delay_s)
                         except RecorderError as error:
                             # the server never got the stop: staying in SAVING
                             # would lock every key on an episode that is still
@@ -455,6 +503,8 @@ def run(
                         rec.discard()
                         state = IDLE
                         _banner(f"{RED}{key_for('discard').on_success}")
+                        if homer is not None:
+                            _return_to_start(rec, kbd, homer, return_delay_s)
                 elif key == "p":
                     if state != RECORDING:
                         _banner(f"{RED}{key_for('set_phase').on_wrong_state}")
@@ -586,6 +636,18 @@ def parse_args() -> argparse.Namespace:
         default="",
         help="operator name stamped into every episode (prompted at startup if omitted)",
     )
+    parser.add_argument(
+        "--return-to-start",
+        action="store_true",
+        help="after every save/discard, move both arms back to the captured start pose "
+        "(3 s countdown, any key cancels; needs `source /home/agi/app/env.sh`)",
+    )
+    parser.add_argument(
+        "--return-velocity", type=float, default=0.3, help="arm speed for the return, rad/s"
+    )
+    parser.add_argument(
+        "--return-delay", type=float, default=3.0, help="countdown before the return, s"
+    )
     return parser.parse_args()
 
 
@@ -594,6 +656,16 @@ def main() -> int:
     if not sys.stdin.isatty():
         print("this CLI needs an interactive terminal (a TTY)", file=sys.stderr)
         return 1
+    homer = None
+    if args.return_to_start:
+        from recorder.homing import make_homer
+
+        print("connecting to the robot arms (return to start pose enabled) …")
+        try:
+            homer = make_homer(args.return_velocity)
+        except (RuntimeError, ValueError) as error:
+            print(f"cannot enable --return-to-start: {error}", file=sys.stderr)
+            return 1
     rec = Recorder(args.base_url)
     try:
         return run(
@@ -602,12 +674,16 @@ def main() -> int:
             args.task,
             args.dataset_id,
             args.operator,
+            homer,
+            args.return_delay,
         )
     except KeyboardInterrupt:
         print("\r\033[Kinterrupted")
         return 130
     finally:
         rec.close()
+        if homer is not None:
+            homer.close()
 
 
 if __name__ == "__main__":

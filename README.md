@@ -68,6 +68,12 @@ uv run python scripts/teleop_record.py \
 | `f` | finalize the dataset (at the very end) |
 | `q` | quit (dataset stays open; restart with the same `--dataset-id` to add more episodes) |
 
+**Return to the start pose automatically (optional).** Start the console with
+`--return-to-start`, in a terminal where `source /home/agi/app/env.sh` was run. After every
+save (`space`) or discard (`d`) it counts down 3 s (any key cancels) and moves **both arms**
+slowly (0.3 rad/s, `--return-velocity`) to the pose captured with `c`. Teleop must be hands-off
+during the move; keep the emergency stop at hand. Head, waist and grippers are not moved.
+
 After the session:
 
 ```bash
