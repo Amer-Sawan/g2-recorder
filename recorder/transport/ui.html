@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>g2-recorder</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e2e1dc;
+    --rec: #c62828; --ok: #2e7d32; --warn: #b26a00; --save: #1565c0; --idle: #55554f;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --panel: #1f1f1d; --ink: #ecebe6; --muted: #9b9a93; --line: #34332f;
+            --rec: #ef5350; --ok: #66bb6a; --warn: #ffa726; --save: #64b5f6; --idle: #a3a29b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 20px;
+           border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header .conn { margin-left: auto; font-size: 13px; color: var(--muted); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+         background: var(--muted); margin-right: 6px; vertical-align: 1px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 18px 20px 40px;
+         display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+            padding: 16px 18px; }
+  section h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em;
+               color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  .span2 { grid-column: 1 / -1; }
+
+  /* state */
+  .state { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+  .state .big { font-size: 34px; font-weight: 700; letter-spacing: .02em; }
+  .state .timer { font-size: 34px; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .state .sub { color: var(--muted); }
+  .st-idle .big { color: var(--idle); }
+  .st-rec .big { color: var(--rec); }
+  .st-rec .big::before { content: "● "; animation: blink 1s steps(2) infinite; }
+  .st-save .big { color: var(--save); }
+  @keyframes blink { 50% { opacity: .25; } }
+
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+  button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--panel);
+           color: var(--ink); padding: 10px 16px; cursor: pointer; font-weight: 600; }
+  button:hover:not(:disabled) { border-color: var(--muted); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.primary { background: var(--rec); border-color: var(--rec); color: #fff; }
+  button.save { background: var(--save); border-color: var(--save); color: #fff; }
+  button.danger { color: var(--rec); }
+  button.big { font-size: 17px; padding: 14px 22px; }
+  kbd { font: 12px ui-monospace, monospace; border: 1px solid currentColor; border-radius: 4px;
+        padding: 0 5px; margin-left: 8px; opacity: .75; font-weight: 400; }
+
+  .banner { margin-top: 14px; padding: 10px 12px; border-radius: 8px; font-size: 14px;
+            border: 1px solid; display: none; }
+  .banner.show { display: block; }
+  .banner.err { color: var(--rec); border-color: var(--rec); }
+  .banner.warn { color: var(--warn); border-color: var(--warn); }
+  .banner.ok { color: var(--ok); border-color: var(--ok); }
+  .banner button { margin: 8px 8px 0 0; padding: 6px 12px; font-size: 13px; }
+
+  /* metrics */
+  .metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .metric { border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; }
+  .metric .k { font-size: 12px; color: var(--muted); }
+  .metric .v { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .good { color: var(--ok); } .bad { color: var(--rec); } .meh { color: var(--warn); }
+
+  /* forms */
+  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  input { font: inherit; width: 100%; padding: 8px 10px; border-radius: 7px;
+          border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  input::placeholder { color: var(--muted); opacity: .55; }
+  input:focus { outline: 2px solid var(--save); outline-offset: -1px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.clickable { cursor: pointer; } tr.clickable:hover td { background: var(--bg); }
+
+  #log { list-style: none; margin: 0; padding: 0; font: 13px ui-monospace, monospace;
+         max-height: 220px; overflow: auto; }
+  #log li { padding: 3px 0; border-bottom: 1px dashed var(--line); }
+  #log .t { color: var(--muted); margin-right: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>g2-recorder</h1>
+  <span class="conn" id="conn"><span class="dot"></span>connecting…</span>
+</header>
+
+<main>
+  <section class="span2" id="stateBox">
+    <div class="state st-idle" id="state">
+      <span class="big" id="stateText">IDLE</span>
+      <span class="timer" id="timer">0.0 s</span>
+      <span class="sub" id="stateSub">—</span>
+    </div>
+    <div class="controls">
+      <button class="primary big" id="btnStart">Start<kbd>s</kbd></button>
+      <button class="save big" id="btnSave">Save<kbd>space</kbd></button>
+      <button class="danger big" id="btnDiscard">Discard<kbd>d</kbd></button>
+    </div>
+    <div class="banner" id="banner"></div>
+  </section>
+
+  <section>
+    <h2>Live health</h2>
+    <div class="metrics">
+      <div class="metric"><div class="k">Teleop signal</div><div class="v" id="mTeleop">—</div></div>
+      <div class="metric"><div class="k">Distance to start pose</div><div class="v" id="mPose">—</div></div>
+      <div class="metric"><div class="k">Frames</div><div class="v" id="mFrames">0</div></div>
+      <div class="metric"><div class="k">Dropped frames</div><div class="v" id="mDropped">0</div></div>
+      <div class="metric"><div class="k">Episodes in dataset</div><div class="v" id="mEpisode">—</div></div>
+      <div class="metric"><div class="k">Saves pending</div><div class="v" id="mSaves">0</div></div>
+    </div>
+    <div class="hint" id="stall"></div>
+  </section>
+
+  <section>
+    <h2>Session</h2>
+    <div class="row">
+      <div><label for="taskId">Task id</label><input id="taskId" placeholder="pick-cube" autocomplete="off"></div>
+      <div><label for="operator">Operator</label><input id="operator" placeholder="anna" autocomplete="off"></div>
+    </div>
+    <label for="taskText">Task description (the instruction the policy learns)</label>
+    <input id="taskText" placeholder="pick the cube and place it in the box" autocomplete="off">
+    <label for="datasetId">Dataset id (an existing id appends to it)</label>
+    <input id="datasetId" list="datasetList" placeholder="pick-cube-v1" autocomplete="off">
+    <datalist id="datasetList"></datalist>
+    <div class="hint">Saved in this browser. Applied at the next Start.</div>
+  </section>
+
+  <section>
+    <h2>Start pose</h2>
+    <div id="poseInfo" class="hint" style="margin-top:0">No start pose captured yet.</div>
+    <div class="row">
+      <div><label for="poseId">Pose id</label><input id="poseId" placeholder="start" autocomplete="off"></div>
+      <div><label for="poseNote">Note (optional)</label><input id="poseNote" autocomplete="off"></div>
+    </div>
+    <div class="controls"><button id="btnPose">Capture current pose<kbd>c</kbd></button></div>
+    <div class="hint">Capture once per dataset, before its first episode. A different pose needs a new dataset id.</div>
+  </section>
+
+  <section>
+    <h2>Dataset</h2>
+    <div class="row">
+      <div><label for="phase">Phase label (optional)</label><input id="phase" placeholder="grasp" autocomplete="off"></div>
+      <div style="display:flex;align-items:flex-end"><button id="btnPhase" style="width:100%">Set phase</button></div>
+    </div>
+    <div class="controls">
+      <button class="danger" id="btnFinalize">Finalize dataset<kbd>f</kbd></button>
+    </div>
+    <div class="hint">Finalize once, at the very end of the campaign. To add episodes later, just come back with the same dataset id instead.</div>
+  </section>
+
+  <section class="span2">
+    <h2>Datasets on the robot</h2>
+    <table>
+      <thead><tr><th>Dataset id</th><th>Task</th><th>Start pose</th><th class="num">Episodes</th><th class="num">Minutes</th><th>Last change</th></tr></thead>
+      <tbody id="datasets"><tr><td colspan="6" class="hint">loading…</td></tr></tbody>
+    </table>
+    <div class="hint">Click a row to continue that dataset.</div>
+  </section>
+
+  <section class="span2">
+    <h2>Log</h2>
+    <ul id="log"></ul>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const FIELDS = ["taskId", "taskText", "operator", "datasetId", "poseId", "poseNote"];
+let status = null;          // latest RecordingStatus
+let busy = false;           // a command is in flight
+let lastConn = 0;           // ms of the last status received
+let datasets = [];          // GET /api/v1/datasets
+
+// ── persistence of the form ───────────────────────────────────────────────
+for (const f of FIELDS) {
+  const v = localStorage.getItem("g2rec." + f);
+  if (v !== null) $(f).value = v;
+  $(f).addEventListener("input", () => localStorage.setItem("g2rec." + f, $(f).value));
+}
+
+// ── helpers ───────────────────────────────────────────────────────────────
+let lastLog = ["", 0];
+function log(msg, cls) {
+  // the same transition can arrive twice (command reply + status stream): log it once
+  if (lastLog[0] === msg && Date.now() - lastLog[1] < 3000) return;
+  lastLog = [msg, Date.now()];
+  const li = document.createElement("li");
+  const t = document.createElement("span");
+  t.className = "t"; t.textContent = new Date().toLocaleTimeString();
+  li.append(t, document.createTextNode(msg));
+  if (cls) li.className = cls;
+  $("log").prepend(li);
+  while ($("log").children.length > 200) $("log").lastChild.remove();
+}
+function banner(text, kind, actions) {
+  const b = $("banner");
+  b.className = "banner show " + (kind || "ok");
+  b.replaceChildren(document.createTextNode(text));
+  for (const [label, fn] of actions || []) {
+    const btn = document.createElement("button");
+    btn.textContent = label; btn.onclick = fn;
+    b.append(document.createElement("br"), btn);
+  }
+}
+function clearBanner() { $("banner").className = "banner"; }
+
+async function api(method, path, body) {
+  const res = await fetch(path, {
+    method, headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let data = null;
+  try { data = await res.json(); } catch (_) { /* empty */ }
+  if (!res.ok) {
+    let d = data && data.detail;
+    if (Array.isArray(d)) d = d.map((e) => (e.loc || []).slice(-1)[0] + ": " + e.msg).join("; ");
+    throw new Error(d || res.status + " " + res.statusText);
+  }
+  return data;
+}
+async function command(label, fn) {
+  if (busy) return;
+  busy = true; render();
+  try { return await fn(); }
+  catch (e) { banner(label + " failed: " + e.message, "err"); log(label + " failed: " + e.message, "bad"); }
+  finally { busy = false; render(); }
+}
+
+// ── commands ──────────────────────────────────────────────────────────────
+async function start(policy) {
+  const taskId = $("taskId").value.trim(), taskText = $("taskText").value.trim();
+  const operator = $("operator").value.trim(), datasetId = $("datasetId").value.trim();
+  if (!taskId || !taskText) { banner("Fill in task id and task description first.", "warn"); $(taskId ? "taskText" : "taskId").focus(); return; }
+  if (!operator) { banner("Fill in the operator first.", "warn"); $("operator").focus(); return; }
+  await command("Start", async () => {
+    const body = { task_id: taskId, task_description: taskText, operator };
+    if (datasetId) body.dataset_id = datasetId;
+    if (policy) body.training_pose_policy = policy;
+    const s = await api("POST", "/api/v1/recordings/start", body);
+    apply(s);
+    if (!s.recording) {
+      const err = s.last_error || "the recorder did not start the episode";
+      if (err.includes("training pose conflict")) {
+        banner("Start refused: " + err + ". This dataset was recorded with a different start pose. "
+          + "Use a new dataset id, or continue with the pose stored in the dataset.", "err",
+          [["Continue with the dataset's pose", () => start("keep")]]);
+      } else {
+        banner("Start refused: " + err, "err");
+      }
+      log("start refused: " + err, "bad");
+      return;
+    }
+    clearBanner();
+    log(`episode started — dataset ${s.dataset_id}`);
+  });
+}
+async function save() {
+  await command("Save", async () => {
+    apply(await api("POST", "/api/v1/recordings/stop", { reason: "completed" }));
+    banner("Saving episode… reset the scene and bring the robot back to the start pose.", "ok");
+    log("episode stopped, saving");
+  });
+}
+async function discard() {
+  await command("Discard", async () => {
+    apply(await api("POST", "/api/v1/recordings/discard"));
+    banner("Episode discarded. Reset the scene and bring the robot back to the start pose.", "warn");
+    log("episode discarded");
+  });
+}
+async function capturePose() {
+  const id = $("poseId").value.trim();
+  if (!id) { banner("Give the pose an id (e.g. start).", "warn"); $("poseId").focus(); return; }
+  const cur = status && status.training_pose;
+  if (cur && !confirm(`Replace the active start pose '${cur.id}' with the current robot pose?`)) return;
+  await command("Capture pose", async () => {
+    const p = await api("POST", "/api/v1/training-pose/capture", { id, note: $("poseNote").value.trim() });
+    banner(`Start pose '${p.id}' captured (${p.joints.length} joints).`, "ok");
+    log(`start pose '${p.id}' captured`);
+  });
+}
+async function setPhase() {
+  const phase = $("phase").value.trim();
+  if (!phase) return;
+  await command("Set phase", async () => {
+    apply(await api("POST", "/api/v1/recordings/set-phase", { phase }));
+    log("phase: " + phase);
+  });
+}
+async function finalize() {
+  if (!status || !status.dataset_id) { banner("No dataset is open.", "warn"); return; }
+  if (!confirm(`Finalize dataset '${status.dataset_id}'? Do this once, when the campaign is complete.`)) return;
+  await command("Finalize", async () => {
+    apply(await api("POST", "/api/v1/recordings/finalize"));
+    banner("Finalizing the dataset…", "ok");
+    log("finalize requested");
+  });
+}
+async function loadDatasets() {
+  try {
+    const list = await api("GET", "/api/v1/datasets");
+    datasets = list; render();
+    const tb = $("datasets"); tb.replaceChildren();
+    $("datasetList").replaceChildren(...list.map((d) => Object.assign(document.createElement("option"), { value: d.dataset_id })));
+    if (!list.length) { tb.innerHTML = '<tr><td colspan="6" class="hint">none yet</td></tr>'; return; }
+    for (const d of list) {
+      const tr = document.createElement("tr"); tr.className = "clickable";
+      const mins = d.fps ? (d.total_frames / d.fps / 60).toFixed(1) : "—";
+      for (const [v, cls] of [[d.dataset_id], [d.task_description || "—"], [d.training_pose_id || "—"],
+                              [d.total_episodes, "num"], [mins, "num"], [d.modified_at || "—"]]) {
+        const td = document.createElement("td"); td.textContent = v; if (cls) td.className = cls; tr.append(td);
+      }
+      tr.onclick = () => {
+        $("datasetId").value = d.dataset_id; localStorage.setItem("g2rec.datasetId", d.dataset_id);
+        if (d.task_description && !$("taskText").value) { $("taskText").value = d.task_description; localStorage.setItem("g2rec.taskText", d.task_description); }
+        banner(`Next Start continues dataset '${d.dataset_id}'.`, "ok");
+      };
+      tb.append(tr);
+    }
+  } catch (e) {
+    $("datasets").innerHTML = "";
+    const tr = document.createElement("tr"), td = document.createElement("td");
+    td.colSpan = 6; td.className = "hint"; td.textContent = "cannot list datasets: " + e.message;
+    tr.append(td); $("datasets").append(tr);
+  }
+}
+
+// ── status rendering ──────────────────────────────────────────────────────
+let prev = null;
+function apply(s) {
+  if (!s) return;
+  const p = status; status = s; lastConn = Date.now();
+  // transitions worth a log line / a banner
+  if (p) {
+    if (p.recording && !s.recording && !busy) log("episode ended (from elsewhere)");
+    if (p.saving && !s.saving) {
+      log(`saved — ${s.last_save_s != null ? s.last_save_s.toFixed(1) + " s" : ""}`, "good");
+      if (!s.recording) banner("Saved. Reset the scene, check the start pose, then Start.", "ok");
+      loadDatasets();
+    }
+    if (s.last_error && s.last_error !== p.last_error) log("error: " + s.last_error, "bad");
+    if (p.closing && !s.closing) { log("dataset finalized", "good"); loadDatasets(); }
+  }
+  if (s.operator && !$("operator").value) $("operator").value = s.operator;
+  render();
+}
+
+function render() {
+  const s = status || {};
+  const saving = s.saving || s.closing;
+  const st = s.recording ? "rec" : saving ? "save" : "idle";
+  $("state").className = "state st-" + st;
+  $("stateText").textContent = s.recording ? "RECORDING" : s.closing ? "FINALIZING" : s.saving ? "SAVING" : "IDLE";
+  $("timer").textContent = (s.recording ? s.recording_seconds || 0 : 0).toFixed(1) + " s";
+  $("stateSub").textContent = [
+    s.dataset_id ? "dataset " + s.dataset_id : "no dataset open",
+    s.task_id ? "task " + s.task_id : null,
+    s.operator ? "operator " + s.operator : "no operator",
+  ].filter(Boolean).join("  ·  ");
+
+  const live = status && Date.now() - lastConn < 5000;
+  $("btnStart").disabled = busy || !live || s.recording || s.closing;
+  $("btnSave").disabled = busy || !live || !s.recording;
+  $("btnDiscard").disabled = busy || !live || !s.recording;
+  $("btnPose").disabled = busy || !live || s.recording;
+  $("btnFinalize").disabled = busy || !live || s.recording || !s.dataset_id || s.closing;
+  $("btnPhase").disabled = busy || !live || !s.recording;
+
+  // health
+  const a = s.action_age_ms;
+  const tel = $("mTeleop");
+  if (a == null) { tel.textContent = "none"; tel.className = "v bad"; }
+  else if (a < 250) { tel.textContent = "active (" + Math.round(a) + " ms)"; tel.className = "v good"; }
+  else { tel.textContent = "idle " + (a / 1000).toFixed(a < 10000 ? 1 : 0) + " s"; tel.className = "v meh"; }
+  const pe = s.pose_error_rad, pm = $("mPose");
+  if (pe == null) { pm.textContent = "—"; pm.className = "v"; }
+  else { pm.textContent = pe.toFixed(3) + " rad"; pm.className = "v " + (pe < 0.05 ? "good" : pe < 0.15 ? "meh" : "bad"); }
+  $("mFrames").textContent = s.frame_count || 0;
+  const dr = $("mDropped"); dr.textContent = s.dropped_frames || 0;
+  dr.className = "v " + ((s.dropped_frames || 0) > 0 ? "meh" : "");
+  const ds = datasets.find((d) => d.dataset_id === s.dataset_id);
+  $("mEpisode").textContent = ds ? ds.total_episodes : "—";
+  $("mSaves").textContent = s.saves_pending || 0;
+  $("stall").textContent = [s.stall_reason ? "⚠ " + s.stall_reason : "",
+                            s.last_error ? "last error: " + s.last_error : ""].filter(Boolean).join("   ");
+  $("stall").className = "hint " + (s.stall_reason || s.last_error ? "bad" : "");
+
+  const tp = s.training_pose;
+  $("poseInfo").textContent = tp
+    ? `Active: '${tp.id}' — captured ${new Date(tp.captured_at_unix * 1000).toLocaleString()}`
+      + (tp.captured_by ? " by " + tp.captured_by : "") + (tp.note ? " — " + tp.note : "")
+    : "No start pose captured yet.";
+}
+
+// ── connection: WebSocket stream, polling as fallback ─────────────────────
+function setConn(ok, text) {
+  $("conn").innerHTML = "";
+  const d = document.createElement("span"); d.className = "dot";
+  d.style.background = ok ? "var(--ok)" : "var(--rec)";
+  $("conn").append(d, document.createTextNode(text));
+}
+let ws = null, wsBackoff = 500;
+function connect() {
+  const url = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/api/v1/status/stream";
+  try { ws = new WebSocket(url); } catch (_) { setTimeout(connect, wsBackoff); return; }
+  ws.onopen = () => { wsBackoff = 500; };
+  ws.onmessage = (ev) => { try { apply(JSON.parse(ev.data)); } catch (_) { /* ignore */ } };
+  ws.onclose = () => { ws = null; setTimeout(connect, wsBackoff); wsBackoff = Math.min(wsBackoff * 2, 5000); };
+}
+async function poll() {
+  if (!ws || ws.readyState !== WebSocket.OPEN || Date.now() - lastConn > 2000) {
+    try { apply(await api("GET", "/api/v1/status")); } catch (_) { /* shown below */ }
+  }
+}
+setInterval(() => {
+  const live = status && Date.now() - lastConn < 5000;
+  setConn(live, live ? "recorder connected — " + location.host : "no connection to the recorder — is it running?");
+  render();
+  poll();
+}, 1000);
+
+// ── wiring ────────────────────────────────────────────────────────────────
+$("btnStart").onclick = () => start();
+$("btnSave").onclick = save;
+$("btnDiscard").onclick = discard;
+$("btnPose").onclick = capturePose;
+$("btnPhase").onclick = setPhase;
+$("btnFinalize").onclick = finalize;
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
+  const s = status || {};
+  if (e.key === "s" && !s.recording) { e.preventDefault(); start(); }
+  else if (e.key === " " && s.recording) { e.preventDefault(); save(); }
+  else if (e.key === " ") { e.preventDefault(); }
+  else if (e.key === "d" && s.recording) { e.preventDefault(); discard(); }
+  else if (e.key === "c" && !s.recording) { e.preventDefault(); capturePose(); }
+  else if (e.key === "f" && !s.recording) { e.preventDefault(); finalize(); }
+});
+
+connect();
+poll();
+loadDatasets();
+</script>
+</body>
+</html>

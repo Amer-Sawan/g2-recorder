@@ -1,6 +1,7 @@
 """HTTP + WebSocket control transport — the recorder's control API.
 
-Commands are REST (`POST /api/v1/recordings/{start,stop,discard,finalize}`), each
+`GET /` serves the operator web page (ui.html). Commands are REST
+(`POST /api/v1/recordings/{start,stop,discard,finalize}`), each
 returning the resulting RecordingStatus; live status is pushed over the WebSocket
 `GET /api/v1/status/stream`. FastAPI + uvicorn run in a background thread; the dora
 control node stays single-threaded and merely drains `poll_commands` and calls
@@ -26,6 +27,7 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, field_validator
 
 from recorder.control import ControlCommand, EventType
@@ -46,6 +48,8 @@ _ACK_TIMEOUT_S = 3.0
 # (Episode saves on stop run on a saver thread and block nothing.)
 _SAVE_TIMEOUT_S = 600.0
 _NOT_RECORDING = RecordingStatus(recording=False)
+# The operator web page served at `/` (a single self-contained file, no build step).
+_UI_HTML = Path(__file__).with_name("ui.html")
 
 
 class StartRequest(BaseModel):
@@ -274,6 +278,11 @@ def build_app(transport: HttpControlTransport) -> FastAPI:
         yield
 
     app = FastAPI(title="g2-recorder control API", version="1.0.0", lifespan=lifespan)
+
+    @app.get("/", include_in_schema=False)
+    def ui() -> HTMLResponse:
+        """The operator web page: live status, start/save/discard, pose, datasets."""
+        return HTMLResponse(_UI_HTML.read_text(encoding="utf-8"))
 
     @app.get("/healthz")
     def healthz() -> dict[str, object]:

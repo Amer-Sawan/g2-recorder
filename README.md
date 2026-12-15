@@ -58,9 +58,6 @@ Terminal 3:
 sudo mkdir -p /data/g2-recorder/datasets && sudo chown -R agi:agi /data/g2-recorder
 ls -ld /data/g2-recorder/datasets          # owner: agi
 
-# VR teleop needs the base-remote scene
-cat /data/launcher/scene                   # expect base-remote.json
-ss -ltn | grep 13479                       # teleop signalling port is listening
 ```
 
 Check that the VR glasses drive both arms before recording.
@@ -81,8 +78,9 @@ ss -ltn | grep 8077                        # 0.0.0.0:8077
 curl -s localhost:8077/api/v1/status       # "last_error":"" ; while teleop moves, action_age_ms ≈ 10–50
 ```
 
-Or in a browser on the same network: `http://<robot-ip>:8077/docs` → `GET /api/v1/status`
-→ *Try it out* → *Execute*. (There is no page at `/`; "Not Found" there is normal.)
+Or open the recorder page in a browser: `http://<robot-ip>:8077/` from any computer on the
+same network, or `http://localhost:8077/` on the robot or through an SSH tunnel
+(`ssh -L 8077:localhost:8077 agi@<robot-ip>`). See [Web page](#web-page-instead-of-the-console).
 
 ### 2. Terminal 2: start the operator console
 
@@ -108,6 +106,19 @@ It prints `connected to http://localhost:8077` and the key list. Leave out
 | `i` | status (frames, dropped frames, …) |
 | `f` | finalize the dataset (at the very end) |
 | `q` | quit (dataset stays open; restart with the same `--dataset-id` to add more episodes) |
+
+### Web page (instead of the console)
+
+`http://localhost:8077/` (or `http://<robot-ip>:8077/`) is served by the recorder itself and
+does the same as the console: live state and timer, **Start / Save / Discard** (keys `s`,
+`space`, `d`), capture the start pose (`c`), finalize (`f`), the task/operator/dataset
+fields (remembered by the browser), the live health (teleop signal, distance to the start
+pose, frames, dropped frames), the datasets on the robot (click one to continue it) and a
+log. A *training pose conflict* is shown with a button to continue with the dataset's pose.
+
+The automatic **return to the start pose is only in the console** (`--return-to-start`):
+it moves the robot, the recorder and its page never do. Use either the page or the console
+for one session; the API docs stay at `/docs`.
 
 ### 3. Capture the start pose (once per dataset)
 
@@ -218,7 +229,7 @@ All settings are environment variables (`G2_REC__*`), set before `dataflows/run.
 | `last_error`: *Permission denied: '/data/g2-recorder'* | `sudo mkdir -p /data/g2-recorder/datasets && sudo chown -R agi:agi /data/g2-recorder` |
 | `last_error`: *training pose conflict* | a different pose was captured after the dataset started: use a new `--dataset-id` |
 | `! return to start failed: …` | bring the robot back with teleop; check teleop was hands-off, see the message |
-| Browser: "Not Found" at `:8077/` | normal, use `:8077/docs` |
+| Browser cannot open `:8077/` | recorder not running, or `G2_REC__API_HOST=127.0.0.1`: use the SSH tunnel |
 | `:8077` already in use | `dataflows/stop.sh`, then `fuser -k 8077/tcp` |
 | Saving takes long, dropped frames | The vendor image limits user processes to 3 CPU cores. With sudo: `sudo systemctl set-property --runtime user.slice AllowedCPUs=5-7,9-13` |
 | Node logs | `uv run dora logs g2-recorder writer` (also `bus_reader`, `cam_reader`, `control`) |
