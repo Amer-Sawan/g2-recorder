@@ -61,6 +61,7 @@ FIFO fallback: `G2_REC__CONTROL_TRANSPORT=fifo dataflows/run.sh`, then
   also be declared in `record.yml`, or it is never delivered.
 - `G2_REC__FPS` (30), `G2_REC__MAX_SENSOR_SKEW_MS` (250).
 - `G2_REC__OPERATOR` — default operator name.
-- `G2_REC__CONTROL_TRANSPORT` (`http`|`fifo`), `G2_REC__API_HOST`, `G2_REC__API_PORT`.
+- `G2_REC__CONTROL_TRANSPORT` (`http`|`fifo`), `G2_REC__API_HOST` (default `0.0.0.0`, all interfaces;
+  `127.0.0.1` = robot only), `G2_REC__API_PORT` (8077). Interactive API page: `http://<robot-ip>:8077/docs`.
 - `G2_REC__VIZ=1`, `G2_REC__RERUN_ADDR` — Rerun live view.
 - `G2_REC__DATAFLOW_NAME` — dora dataflow name (default `g2-recorder`).

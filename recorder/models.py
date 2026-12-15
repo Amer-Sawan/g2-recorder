@@ -186,11 +186,10 @@ class RecordingConfig(BaseModel):
     # External control plane. The HTTP transport is the stable interface
     # for clients; the FIFO transport is a zero-dependency local/dev fallback.
     control_transport: Literal["http", "fifo"] = "http"
-    # Loopback by default: the API moves the robot (motion/prepare) and deletes
-    # datasets.
-    # G2_REC__API_HOST=0.0.0.0 is the explicit LAN opt-in (TUI/CLI from
-    # another machine).
-    api_host: str = "127.0.0.1"
+    # All interfaces by default, so the API (and its /docs page) is reachable from
+    # other machines on the robot's network. Anyone there can start/stop recordings;
+    # set G2_REC__API_HOST=127.0.0.1 to restrict it to the robot itself.
+    api_host: str = "0.0.0.0"
     api_port: int = Field(8077, gt=0, lt=65536)
     control_fifo: str = "/tmp/g2-recorder.ctl"
 

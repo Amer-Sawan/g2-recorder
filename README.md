@@ -119,6 +119,7 @@ All settings are environment variables (`G2_REC__*`), set before `dataflows/run.
 | `G2_REC__DATASET_FORMAT` | `v2.1` | keep `v2.1` for GR00T |
 | `G2_REC__CAMERA_KEYS` | `head_color,hand_left_color,hand_right_color` | do not change for GR00T |
 | `G2_REC__FPS` | `30` | do not change |
+| `G2_REC__API_HOST` | `0.0.0.0` | control API on all interfaces (browser: `http://<robot-ip>:8077/docs`); `127.0.0.1` = robot only |
 | `G2_REC__VIZ` | off | `1` = live view in Rerun (`uv sync --extra viz` first) |
 | `G2_REC__MOCK` | off | `1` = synthetic robot, for trying the workflow on a laptop |
 

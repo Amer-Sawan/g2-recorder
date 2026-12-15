@@ -114,7 +114,7 @@ class HttpControlTransport:
     """Serves the control REST+WS API and bridges it to the dora control node."""
 
     def __init__(
-        self, *, host: str = "127.0.0.1", port: int = 8077, storage_root: str | None = None
+        self, *, host: str = "0.0.0.0", port: int = 8077, storage_root: str | None = None
     ) -> None:
         self._host = host
         self._port = port
