@@ -43,10 +43,11 @@ Keys:
 
 The keys, colours and messages here are defined once in recorder/ux.py.
 
---return-to-start: after every save ([space]) or discard ([d]) the console moves BOTH
-ARMS slowly back to the captured start pose ([c]), after a 3 s countdown that any key
-cancels. Teleop must be hands-off during the move. Head, waist and grippers are not
-moved. Needs `source /home/agi/app/env.sh` in this terminal (it talks to the GDK).
+--return-to-start: after every save ([space]) or discard ([d]) the console moves the
+robot slowly back to the captured start pose ([c]), after a 3 s countdown that any key
+cancels: both arms, then the head (--no-return-head to skip), then the waist (only with
+--return-waist). Grippers are not moved. Teleop must be hands-off during the move.
+Needs `source /home/agi/app/env.sh` in this terminal (it talks to the GDK).
 
 The operator name is asked for once at startup (or pass --operator) and
 is stamped into every saved episode's metadata, so the campaign stays attributable
@@ -347,16 +348,18 @@ def _save_or_discard_prompt(rec: Recorder, kbd: RawKeyboard, then: str) -> bool:
     return False
 
 
-def _return_to_start(rec: Recorder, kbd: RawKeyboard, homer, delay_s: float) -> None:
-    """Countdown (any key cancels), then move both arms to the captured start pose."""
-    from recorder.homing import arm_targets
+def _return_to_start(
+    rec: Recorder, kbd: RawKeyboard, homer, delay_s: float, head: bool, waist: bool
+) -> None:
+    """Countdown (any key cancels), then move the robot to the captured start pose."""
+    from recorder.homing import pose_groups
 
     pose = rec.status().get("training_pose")
     if not pose:
         _banner(f"{RED}! no start pose captured — press [c] in the start pose first")
         return
     try:
-        targets = arm_targets(pose)
+        groups = pose_groups(pose, head=head, waist=waist)
     except ValueError as error:
         _banner(f"{RED}! cannot return to start: {error}")
         return
@@ -364,7 +367,7 @@ def _return_to_start(rec: Recorder, kbd: RawKeyboard, homer, delay_s: float) -> 
     deadline = time.monotonic() + delay_s
     while (left := deadline - time.monotonic()) > 0:
         print(
-            f"\r\033[K{ORANGE}↩ returning arms to start pose '{pose.get('id')}' in "
+            f"\r\033[K{ORANGE}↩ returning to start pose '{pose.get('id')}' in "
             f"{left:3.1f} s — TELEOP HANDS OFF.  Any key cancels.{RESET}",
             end="",
             flush=True,
@@ -373,9 +376,10 @@ def _return_to_start(rec: Recorder, kbd: RawKeyboard, homer, delay_s: float) -> 
             kbd.drain()
             _banner(f"{DIM}return to start cancelled — move the robot back with teleop")
             return
-    _banner(f"{ORANGE}↩ moving arms to the start pose at {homer.velocity:.2f} rad/s …")
+    names = " + ".join(g for g, _ in groups)
+    _banner(f"{ORANGE}↩ moving to the start pose ({names}) …")
     try:
-        homer.move_arms(targets)
+        homer.move_groups(groups, lambda msg: _banner(f"{ORANGE}  ↩ {msg}"))
     except Exception as error:  # report any GDK failure, keep the console alive
         _banner(f"{RED}! return to start failed: {error}")
         return
@@ -394,6 +398,8 @@ def run(
     operator: str = "",
     homer=None,
     return_delay_s: float = 3.0,
+    return_head: bool = True,
+    return_waist: bool = False,
 ) -> int:
     if not rec.healthz():
         print(f"recorder control API not reachable on {rec.base_url}", file=sys.stderr)
@@ -486,7 +492,9 @@ def run(
                         try:
                             rec.stop()  # returns the saving=true ack immediately
                             if homer is not None:
-                                _return_to_start(rec, kbd, homer, return_delay_s)
+                                _return_to_start(
+                                    rec, kbd, homer, return_delay_s, return_head, return_waist
+                                )
                         except RecorderError as error:
                             # the server never got the stop: staying in SAVING
                             # would lock every key on an episode that is still
@@ -504,7 +512,9 @@ def run(
                         state = IDLE
                         _banner(f"{RED}{key_for('discard').on_success}")
                         if homer is not None:
-                            _return_to_start(rec, kbd, homer, return_delay_s)
+                            _return_to_start(
+                                rec, kbd, homer, return_delay_s, return_head, return_waist
+                            )
                 elif key == "p":
                     if state != RECORDING:
                         _banner(f"{RED}{key_for('set_phase').on_wrong_state}")
@@ -639,8 +649,19 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--return-to-start",
         action="store_true",
-        help="after every save/discard, move both arms back to the captured start pose "
+        help="after every save/discard, move arms + head back to the captured start pose "
         "(3 s countdown, any key cancels; needs `source /home/agi/app/env.sh`)",
+    )
+    parser.add_argument(
+        "--no-return-head",
+        dest="return_head",
+        action="store_false",
+        help="do not move the head back (default: move it)",
+    )
+    parser.add_argument(
+        "--return-waist",
+        action="store_true",
+        help="also move the waist/lift back (slow, max 0.1 rad/s; default: off)",
     )
     parser.add_argument(
         "--return-velocity", type=float, default=0.3, help="arm speed for the return, rad/s"
@@ -676,6 +697,8 @@ def main() -> int:
             args.operator,
             homer,
             args.return_delay,
+            args.return_head,
+            args.return_waist,
         )
     except KeyboardInterrupt:
         print("\r\033[Kinterrupted")

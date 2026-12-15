@@ -70,9 +70,11 @@ uv run python scripts/teleop_record.py \
 
 **Return to the start pose automatically (optional).** Start the console with
 `--return-to-start`, in a terminal where `source /home/agi/app/env.sh` was run. After every
-save (`space`) or discard (`d`) it counts down 3 s (any key cancels) and moves **both arms**
-slowly (0.3 rad/s, `--return-velocity`) to the pose captured with `c`. Teleop must be hands-off
-during the move; keep the emergency stop at hand. Head, waist and grippers are not moved.
+save (`space`) or discard (`d`) it counts down 3 s (any key cancels) and moves the robot slowly
+back to the pose captured with `c`: both arms (0.3 rad/s, `--return-velocity`), then the head
+(`--no-return-head` to skip), then the waist only with `--return-waist` (max 0.1 rad/s).
+Grippers are not moved. Head/waist moves over 1 rad are refused as a likely bad reading.
+Teleop must be hands-off during the move; keep the emergency stop at hand.
 
 After the session:
 
