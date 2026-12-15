@@ -4,7 +4,8 @@ Records what the robot does while an operator drives it with the **G2's built-in
 teleop**, and writes a **LeRobot v2.1** dataset ready for GR00T fine-tuning (see the
 g2-groot repo).
 
-The recorder only **reads** the robot bus. It never moves the robot.
+The recorder only **reads** the robot bus. The one exception is the operator console's
+optional `--return-to-start`, which moves the robot back to the start pose between episodes.
 
 Per frame, at 30 fps:
 
@@ -40,22 +41,62 @@ robot that is its system Python. Check after sourcing env.sh:
 
 ## Recording a campaign
 
-**Terminal 1: start the recorder**
+Three terminals, each an SSH session on the robot (`ssh agi@<robot-ip>`):
+
+| Terminal | Runs | `source env.sh`? |
+|---|---|---|
+| 1 | starts/stops the recorder (it then runs in the background; control API on `:8077`) | yes |
+| 2 | the operator console (keys `s`, `space`, `d`, …) | yes with `--return-to-start` (it moves the arms), otherwise optional |
+| 3 | checks: status, logs, files | **no**: env.sh breaks the system `curl`/`git`; if already sourced, prefix them with `env -u LD_LIBRARY_PATH` |
+
+### Before the first session (once)
+
+Terminal 3:
+
+```bash
+# dataset folder, owned by agi (otherwise every episode stops at once: Permission denied)
+sudo mkdir -p /data/g2-recorder/datasets && sudo chown -R agi:agi /data/g2-recorder
+ls -ld /data/g2-recorder/datasets          # owner: agi
+
+# VR teleop needs the base-remote scene
+cat /data/launcher/scene                   # expect base-remote.json
+ss -ltn | grep 13479                       # teleop signalling port is listening
+```
+
+Check that the VR glasses drive both arms before recording.
+
+### 1. Terminal 1: start the recorder
+
+```bash
+cd /data/workspace/g2-recorder
+dataflows/stop.sh                          # clean up a previous run (harmless if none)
+source /home/agi/app/env.sh
+dataflows/run.sh
+```
+
+After ~10 s, check it in terminal 3:
+
+```bash
+ss -ltn | grep 8077                        # 0.0.0.0:8077
+curl -s localhost:8077/api/v1/status       # "last_error":"" ; while teleop moves, action_age_ms ≈ 10–50
+```
+
+Or in a browser on the same network: `http://<robot-ip>:8077/docs` → `GET /api/v1/status`
+→ *Try it out* → *Execute*. (There is no page at `/`; "Not Found" there is normal.)
+
+### 2. Terminal 2: start the operator console
 
 ```bash
 cd /data/workspace/g2-recorder
 source /home/agi/app/env.sh
-dataflows/run.sh                 # control API on :8077
-```
-
-**Terminal 2: operator console**
-
-```bash
-cd /data/workspace/g2-recorder
 uv run python scripts/teleop_record.py \
     --task-id pick-cube --task "pick the cube and place it in the box" \
-    --operator anna --dataset-id pick-cube-v1
+    --operator anna --dataset-id pick-cube-v1 \
+    --return-to-start
 ```
+
+It prints `connected to http://localhost:8077` and the key list. Leave out
+`--return-to-start` if you bring the robot back with teleop yourself.
 
 | Key | Action |
 |---|---|
@@ -68,18 +109,53 @@ uv run python scripts/teleop_record.py \
 | `f` | finalize the dataset (at the very end) |
 | `q` | quit (dataset stays open; restart with the same `--dataset-id` to add more episodes) |
 
-**Return to the start pose automatically (optional).** Start the console with
-`--return-to-start`, in a terminal where `source /home/agi/app/env.sh` was run. After every
-save (`space`) or discard (`d`) it counts down 3 s (any key cancels) and moves the robot slowly
-back to the pose captured with `c`: both arms (0.3 rad/s, `--return-velocity`), then the head
-(`--no-return-head` to skip), then the waist only with `--return-waist` (max 0.1 rad/s).
-Grippers are not moved. Head/waist moves over 1 rad are refused as a likely bad reading.
-Teleop must be hands-off during the move; keep the emergency stop at hand.
+### 3. Capture the start pose (once per dataset)
 
-After the session:
+Drive the robot into the start pose with teleop, press **`c`** in terminal 2, type a pose
+id (e.g. `start`), press Enter at the note. Expect `✔ pose 'start' captured (24 DOF)`.
+
+Capture it **once, before the first episode** of a dataset. The dataset stores this pose;
+capturing a different pose later makes `s` fail with *training pose conflict*. A new start
+pose means a new `--dataset-id`.
+
+### 4. Record episodes (repeat)
+
+1. Reset the scene: object in place (vary its position a little), robot in the start pose.
+2. Press **`s`**. The console shows `● RECORDING`.
+3. Do the task with teleop.
+4. Press **`space`** if the demonstration was good, **`d`** if it failed or hesitated.
+5. With `--return-to-start`: **hands off the teleop controllers.** After a 3 s countdown
+   (any key cancels) the robot moves back to the start pose; wait for
+   `✔ back at the start pose`.
+
+**Return to the start pose, details.** After every save or discard the console moves, one
+after the other: both arms (0.3 rad/s, `--return-velocity`), the head (`--no-return-head`
+to skip), and the waist only with `--return-waist` (max 0.1 rad/s). Grippers are not moved.
+Groups already within 0.01 rad get no command; head/waist moves over 1 rad are refused as a
+likely bad reading. Keep the emergency stop at hand; for the first try use
+`--return-velocity 0.2` and small movements.
+
+Check progress at any time in terminal 3 (or with `i` in the console):
 
 ```bash
-dataflows/stop.sh
+curl -s localhost:8077/api/v1/status
+# recording, episode_index, frame_count, dropped_frames (≈ 0), saving, last_error ("")
+```
+
+### 5. End of the session
+
+1. Terminal 2: **`f`** then `y` to finalize the dataset (only when the dataset is complete;
+   to add more episodes another day, just `q` and restart with the same `--dataset-id`).
+2. Terminal 2: **`q`**.
+3. Terminal 1: `dataflows/stop.sh` (the recorder runs in the background, so closing the
+   terminal does not stop it).
+
+Check the files (terminal 3):
+
+```bash
+cd /data/g2-recorder/datasets/pick-cube-v1
+wc -l meta/episodes.jsonl        # number of saved episodes
+ls data/chunk-000/ videos/chunk-000/
 ```
 
 Datasets are written to `/data/g2-recorder/datasets/<dataset-id>/` (change with
@@ -88,8 +164,9 @@ Datasets are written to `/data/g2-recorder/datasets/<dataset-id>/` (change with
 ### Rules for good training data
 
 - **One `--dataset-id` and one task text per campaign.** Reusing the id appends.
-- **Same start pose for every episode**: put the robot back (arms, body height, head)
-  before pressing `s`. The policy will expect to start from this pose.
+- **Same start pose for every episode**: capture it once with `c`; the robot goes back to it
+  after each episode (`--return-to-start`) or you put it back with teleop before `s`. Keep
+  the head and body height fixed. The policy will expect to start from this pose.
 - **Discard (`d`) every failed or hesitant demonstration.** What is saved is what the policy learns.
 - Vary the object position a little between episodes. Keep lighting and background stable.
 - Do not change the camera settings during a campaign.
@@ -136,6 +213,12 @@ All settings are environment variables (`G2_REC__*`), set before `dataflows/run.
 | Symptom | Fix |
 |---|---|
 | `agibot_gdk` import error | `source /home/agi/app/env.sh` in that terminal |
+| `curl`/`git`: *symbol lookup error* | env.sh was sourced in that terminal: `env -u LD_LIBRARY_PATH curl …` |
+| `s` → `RECORDING`, then at once *episode ended elsewhere* | read `last_error` in `curl -s localhost:8077/api/v1/status` |
+| `last_error`: *Permission denied: '/data/g2-recorder'* | `sudo mkdir -p /data/g2-recorder/datasets && sudo chown -R agi:agi /data/g2-recorder` |
+| `last_error`: *training pose conflict* | a different pose was captured after the dataset started: use a new `--dataset-id` |
+| `! return to start failed: …` | bring the robot back with teleop; check teleop was hands-off, see the message |
+| Browser: "Not Found" at `:8077/` | normal, use `:8077/docs` |
 | `:8077` already in use | `dataflows/stop.sh`, then `fuser -k 8077/tcp` |
 | Saving takes long, dropped frames | The vendor image limits user processes to 3 CPU cores. With sudo: `sudo systemctl set-property --runtime user.slice AllowedCPUs=5-7,9-13` |
 | Node logs | `uv run dora logs g2-recorder writer` (also `bus_reader`, `cam_reader`, `control`) |
